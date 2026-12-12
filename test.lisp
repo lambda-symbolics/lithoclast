@@ -2,12 +2,27 @@
 (load "pairs.lisp")
 (load "fit.lisp")
 (load "protocol.lisp")
+(load "storage.lisp")
+(load "effects.lisp")
 (in-package #:lithoclast)
 
 (let* ((groups (append (splits) (extra-splits))) (actions (apply #'append groups)))
   (assert (equal (mapcar #'length groups) '(192 48 64 32 96 48)))
   (assert (every (lambda (pair) (= 2 (length pair))) (append *extra-training* *challenge*)))
   (assert (= 480 (length (remove-duplicates actions :test #'equal)))))
+
+(let* ((pairs (append (storage-pairs) (effects-pairs)))
+       (actions (apply #'append pairs))
+       (all (append actions (apply #'append (append (splits) (extra-splits)))))
+       (forms (remove-if-not (lambda (s) (char= (char s 0) #\()) actions)))
+  (assert (and (= 1100 (length pairs)) (every (lambda (p) (= 2 (length p))) pairs)))
+  (assert (= 2680 (length (remove-duplicates all :test #'equal))))
+  (assert (= 600 (length forms)))
+  (dolist (text forms)
+    (let* ((bar (search " | " text))
+           (line (format nil "(:operation ~A~@[ :context ~S~])"
+                         (subseq text 0 bar) (and bar (subseq text (+ bar 3))))))
+      (assert (equal text (request-text line))))))
 
 (defun sample (x)
   "Return a test vector with one active feature."
