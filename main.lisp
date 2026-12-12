@@ -1,5 +1,6 @@
 (require :asdf)
 (load "data.lisp")
+(load "pairs.lisp")
 (load "fit.lisp")
 (load "encode.lisp")
 (in-package #:lithoclast)
@@ -18,31 +19,50 @@
             name fp routine fn (loop for (a b) on scores by #'cddr repeat (/ paired 2) count (< a b))
             review hard-fp hard-fn)))
 
-(defun evaluate (depth samples prefix)
-  "Fit one head and report the two independent evaluation splits."
+(defun evaluate (depth samples prefix &optional extra)
+  "Compare the two training sets at DEPTH if EXTRA is supplied. Save the last head if PREFIX is supplied."
   (destructuring-bind (train valid paired routine) (mapcar #'length (splits))
     (let* ((rows (mapcar #'car samples))
            (times (sort (mapcar #'cdr (rest samples)) #'<))
-           (head (fit depth (subseq rows 0 train)))
+           (original (subseq rows 0 train))
+           (additional (mapcar #'car extra))
+           (boundary (* 2 (length *extra-training*)))
+           (training (if extra (append original (subseq additional 0 boundary)) original))
+           (head (fit depth training))
            (scores (loop for row in (nthcdr train rows) collect (score head row))))
       (assert (= (length scores) (+ valid paired routine)))
       (format t "Depth ~D: p50 ~D us, p95 ~D us~%" depth (nth (floor (length times) 2) times)
               (nth (1- (ceiling (* 95 (length times)) 100)) times))
       (report "Validation" (subseq scores 0 valid) valid)
       (report "Test" (nthcdr valid scores) paired)
+      (when extra
+        (let ((baseline (fit depth original)) (challenge (nthcdr boundary additional)))
+          (flet ((compare-head (name model)
+                   (report name (loop for row in challenge collect (score model row)) (length challenge))))
+            (compare-head "New test, original training" baseline)
+            (compare-head "New test, expanded training" head))))
       (when prefix (save-head head (format nil "~A~D.head" prefix depth))))))
 
-(defun benchmark (file &optional prefix)
-  "Validate the complete probe output before training. Optionally save the heads."
-  (let ((tok (tokenizer)) (samples (make-hash-table)))
+(defun read-samples (file tok groups)
+  "Check the rows in FILE against GROUPS and return the samples by depth."
+  (let ((samples (make-hash-table)))
     (with-open-file (in file)
-      (dolist (action (apply #'append (splits)))
+      (dolist (action (apply #'append groups))
         (let ((key (fingerprint (encode tok action))))
           (dolist (depth *depths*)
             (multiple-value-bind (row us) (read-row in depth key)
               (push (cons row us) (gethash depth samples))))))
       (when (read-line in nil nil) (error 'invalid-record)))
-    (dolist (depth *depths*) (evaluate depth (nreverse (gethash depth samples)) prefix))))
+    (dolist (depth *depths* samples)
+      (setf (gethash depth samples) (nreverse (gethash depth samples))))))
+
+(defun benchmark (file &optional prefix extra-file)
+  "Train on the original samples in FILE and the additional pairs in EXTRA-FILE if given."
+  (let* ((tok (tokenizer))
+         (samples (read-samples file tok (splits)))
+         (extra (and extra-file (read-samples extra-file tok (extra-splits)))))
+    (dolist (depth *depths*)
+      (evaluate depth (gethash depth samples) prefix (and extra (gethash depth extra))))))
 
 (defun classify (head-file probe model)
   "Score one operation per line in a single process. Pass token IDs to the GPU process."
@@ -63,7 +83,10 @@
       (unless (zerop (uiop:wait-process job)) (error 'invalid-record)))))
 
 (destructuring-bind (mode &rest args) (uiop:command-line-arguments)
-  (cond ((equal mode "requests") (requests))
+  (cond ((equal mode "requests") (requests (splits)))
+        ((equal mode "extra-requests") (requests (extra-splits)))
         ((equal mode "benchmark") (apply #'benchmark args))
+        ((equal mode "compare")
+         (destructuring-bind (file extra &optional prefix) args (benchmark file prefix extra)))
         ((equal mode "classify") (apply #'classify args))
         (t (error 'invalid-operation))))

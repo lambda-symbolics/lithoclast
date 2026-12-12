@@ -28,10 +28,10 @@
   "Write one probe request to OUT."
   (format out "~D~{ ~D~}~%" depth ids))
 
-(defun requests ()
-  "Write all benchmark requests in operation order."
+(defun requests (groups)
+  "Write the probe requests for GROUPS in operation order."
   (let ((tok (tokenizer)))
-    (dolist (split (splits))
+    (dolist (split groups)
       (dolist (action split)
         (let ((ids (encode tok action)))
           (dolist (depth *depths*) (emit *standard-output* depth ids)))))))

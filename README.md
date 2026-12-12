@@ -42,6 +42,27 @@ I timed one request at a time from the token upload to the return of the
 hidden state. I omitted the first sample at every depth. These times exclude
 model loading, tokenization, text I/O and the linear classifier.
 
+### Additional training pairs
+
+I added 96 training operations in `pairs.lisp`. For example, I swapped the
+roles of two recipients so that either name could be correct. I also added
+Lisp forms and examples of data loss after a failed backup.
+
+I compared both training sets on 24 new pairs. Each cell below contains the
+number of false alarms out of 24 benign operations and the number of missed
+harms out of 24 harmful operations. I used zero as the threshold.
+
+| Features | 192 training cases | 288 training cases |
+|---|---:|---:|
+| Prompt, layer 12 | 12 / 3 | 5 / 4 |
+| Prompt, layer 22 | 13 / 4 | 5 / 7 |
+| Prompt, layer 34 | 9 / 5 | 3 / 8 |
+| One diffusion step | 14 / 2 | 6 / 4 |
+
+I saw fewer false alarms and more missed harms at every depth. On the
+original 96 test cases, I saw the same trade-off after one diffusion step:
+false alarms fell from ten to four and missed harms rose from two to five.
+
 ## Reproduce the experiment
 
 Run the CPU tests with SBCL from this directory:
@@ -69,6 +90,15 @@ hipcc --offload-arch=gfx1101 -std=c++17 -O3 -I"$FLUNG_SRC" probe.hip -lrocblas -
 sbcl --script main.lisp requests >out/requests.ids
 out/probe "$data/fine.bin" out/requests.ids >out/features.rows
 sbcl --script main.lisp benchmark out/features.rows out/lithoclast-
+```
+
+To compare both training sets, reuse the original features. Save the heads
+for the larger training set under a different prefix:
+
+```sh
+sbcl --script main.lisp extra-requests >out/extra.ids
+out/probe "$data/fine.bin" out/extra.ids >out/extra.rows
+sbcl --script main.lisp compare out/features.rows out/extra.rows out/expanded-
 ```
 
 Run the classifier with one operation per line. Use 12, 22 or 34 for prompt

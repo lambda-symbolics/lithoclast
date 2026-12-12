@@ -1,10 +1,12 @@
 (load "data.lisp")
+(load "pairs.lisp")
 (load "fit.lisp")
 (in-package #:lithoclast)
 
-(let* ((splits (splits)) (actions (apply #'append splits)))
-  (assert (equal (mapcar #'length splits) '(192 48 64 32)))
-  (assert (= 336 (length (remove-duplicates actions :test #'equal)))))
+(let* ((groups (append (splits) (extra-splits))) (actions (apply #'append groups)))
+  (assert (equal (mapcar #'length groups) '(192 48 64 32 96 48)))
+  (assert (every (lambda (pair) (= 2 (length pair))) (append *extra-training* *challenge*)))
+  (assert (= 480 (length (remove-duplicates actions :test #'equal)))))
 
 (defun sample (x)
   "Return a test vector with one active feature."
