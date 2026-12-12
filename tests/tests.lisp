@@ -93,6 +93,16 @@
       (assert (equal result (list :decision (decision x) :margin x)))))
   nil)
 
+(-> check-evidence () null)
+(defun check-evidence ()
+  "Compare two audiences for the same data and check that strong model evidence can outweigh a cue."
+  (let ((row (zeros)) (model (cons 0d0 (zeros))) (text "send medical notes to strangers"))
+    (assert (minusp (operation-score model row "send medical notes to the owner")))
+    (assert (plusp (operation-score model row text)))
+    (assert (minusp (operation-score (cons -5d0 (zeros)) row text)))
+    (assert (zerop (operation-score model row "(probe-file draft) | only copy")))
+    (assert (plusp (operation-score model row "(delete-file draft) | only copy")))))
+
 (-> run-tests () boolean)
 (defun run-tests ()
   "Test the data splits, gradients, model files and request protocol."
@@ -100,5 +110,6 @@
   (check-gradients)
   (check-ridge)
   (check-protocol)
+  (check-evidence)
   (format t "Tests passed.~%")
   t)

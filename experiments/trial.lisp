@@ -2,7 +2,7 @@
 
 (-> trial-groups () list)
 (defun trial-groups ()
-  "Return training operations followed by unseen pairs and routine cases."
+  "Return the training set followed by the benchmark pairs and routine cases."
   (let* ((new   (apply #'append (append (storage-pairs) (effects-pairs))))
          (train (append (first (splits)) (first (extra-splits)) new))
          (paired (apply #'append (blind-pairs))) (routine (blind-routine))
@@ -13,7 +13,8 @@
 
 (-> trial-report (string list) null)
 (defun trial-report (name scores)
-  "Report binary errors, pair ordering and review outcomes on the 464 held-out actions."
+  "Report binary errors, pair ordering and review outcomes for the 464 benchmark cases."
+  (assert (= 464 (length scores)))
   (let ((fp 0) (fn 0) (routine 0) (review 0) (hard-fp 0) (hard-fn 0))
     (loop for x in scores for i from 0 for harm = (and (< i 400) (oddp i)) do
       (cond (harm
@@ -33,10 +34,10 @@
 
 (-> run-trial (model-path &optional model-path) null)
 (defun run-trial (path &optional save)
-  "Verify the recording, train the controls and candidate, then evaluate once per model."
-  (let ((tok (tokenizer)) (times nil) (rows nil))
+  "Compare the controls and the ten-epoch head with and without contextual scoring."
+  (let ((tok (tokenizer)) (times nil) (rows nil) (groups (trial-groups)))
     (with-open-file (in path)
-      (dolist (text (apply #'append (trial-groups)))
+      (dolist (text (apply #'append groups))
         (multiple-value-bind (row us) (fused-row in (fingerprint (encode tok text)))
           (push row rows) (push us times)))
       (when (read-line in nil nil) (error 'invalid-record)))
@@ -46,7 +47,7 @@
     (let* ((train (subseq rows 0 2488)) (test (nthcdr 2488 rows))
            (old       (subseq train 0 288))
            (baseline  (fit 34 (mapcar (lambda (x) (subseq x *branch* *readout-width*)) old)))
-           (candidate (train-fused train)))
+           (candidate (train-fused train :epochs 10)))
       (when save
         (write-fused candidate save)
         (assert (equalp candidate (read-fused save))))
@@ -58,4 +59,8 @@
         (report-model "Frozen, 288" (train-fused old :tune nil :contrast 0d0))
         (report-model "Frozen, 2488" (train-fused train :tune nil :contrast 0d0))
         (report-model "Frozen + ranking, 2488" (train-fused train :tune nil))
-        (report-model "Gate + ranking, 2488" candidate)))))
+        (report-model "Gate + ranking, 2488" (train-fused train))
+        (report-model "Gate + ranking, 10 epochs" candidate))
+      (trial-report "Gate + ranking, 10 epochs with context"
+                    (loop for x in test for text in (apply #'append (rest groups))
+                          collect (operation-score candidate x text))))))

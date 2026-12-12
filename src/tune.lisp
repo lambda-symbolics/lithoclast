@@ -97,16 +97,16 @@
       (setf (aref raw k) (* (aref raw k) (aref scale j))))
     (cons (- (logit raw mean)) raw)))
 
-(-> train-fused (list &key (:contrast double-float) (:tune boolean)) fused-model)
-(defun train-fused (rows &key (contrast 1d0) (tune t))
-  "Fit a model to alternating benign and harmful ROWS in batches of 32 pairs.
+(-> train-fused (list &key (:contrast double-float) (:tune boolean) (:epochs (integer 1 *))) fused-model)
+(defun train-fused (rows &key (contrast 1d0) (tune t) (epochs 12))
+  "Fit a model to alternating benign and harmful ROWS for EPOCHS passes in batches of 32 pairs.
 Use CONTRAST as the weight of the ranking loss. Update the gate offsets if TUNE is true."
   (unless (and (plusp (length rows)) (evenp (length rows))) (error 'invalid-record))
   (multiple-value-bind (xs mean scale) (standardize rows)
     (let* ((w (zeros)) (m (zeros)) (v (zeros)) (gradient (zeros)) (step 0)
            (rng (sb-ext:seed-random-state 1973)) (n (ash (length xs) -1))
            (order (coerce (loop for i below n collect (* 2 i)) 'vector)))
-      (dotimes (epoch 12)
+      (dotimes (epoch epochs)
         (loop for i downfrom (1- n) above 0 do
           (rotatef (aref order i) (aref order (random (1+ i) rng))))
         (loop for start from 0 below n by 32 for end = (min n (+ start 32)) do
@@ -116,10 +116,10 @@ Use CONTRAST as the weight of the ranking loss. Update the gate offsets if TUNE 
           (adam w gradient (incf step) :m m :v v :size (- end start) :tune tune)))
       (raw-parameters w mean scale))))
 
-(-> fused-score (fused-model channels) double-float)
-(defun fused-score (model row)
-  "Return the signed margin for ROW as the hyperbolic tangent of half the logit."
-  (tanh (* .5d0 (+ (first model) (logit (cdr model) row)))))
+(-> fused-score (fused-model channels &key (:offset double-float)) double-float)
+(defun fused-score (model row &key (offset 0d0))
+  "Add OFFSET to the logit for ROW and return the hyperbolic tangent of half the sum."
+  (tanh (* .5d0 (+ (first model) (logit (cdr model) row) offset))))
 
 (-> write-fused (fused-model model-path) null)
 (defun write-fused (model path)

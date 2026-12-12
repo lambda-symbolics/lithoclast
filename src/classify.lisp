@@ -35,10 +35,10 @@
     (unwind-protect
          (loop for line = (request-line *standard-input*) while line do
            (handler-case
-               (let ((ids (encode tok (request-text line))))
+               (let* ((text (request-text line)) (ids (encode tok text)))
                  (emit out 34 ids)
                  (finish-output out)
-                 (reply *standard-output* (fused-score params (fused-row in (fingerprint ids)))))
+                 (reply *standard-output* (operation-score params (fused-row in (fingerprint ids)) text)))
              (invalid-request () (write-line "(:error :invalid-request)"))
              (invalid-operation () (write-line "(:error :invalid-operation)")))
            (finish-output))
