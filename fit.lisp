@@ -1,4 +1,4 @@
-(in-package #:flung-harm)
+(in-package #:lithoclast)
 
 (defconstant +width+ 3584 "Number of features in a FLUNG row.")
 (defstruct head

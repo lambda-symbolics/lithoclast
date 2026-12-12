@@ -1,7 +1,7 @@
 (require :asdf)
 (asdf:load-system :yason)
 (load (merge-pathnames "tokenizer.lisp" (uiop:ensure-directory-pathname (uiop:getenvp "FLUNG_SRC"))))
-(in-package #:flung-harm)
+(in-package #:lithoclast)
 
 (define-condition invalid-operation (error) ()
   (:report "Supply a nonempty operation that fits in one prompt block."))

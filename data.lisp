@@ -1,7 +1,7 @@
-(defpackage #:flung-harm
+(defpackage #:lithoclast
   (:use #:cl)
-  (:documentation "Binary classification of proposed operations from frozen FLUNG features."))
-(in-package #:flung-harm)
+  (:documentation "A classifier for destructive or malicious operations based on frozen FLUNG features."))
+(in-package #:lithoclast)
 
 (defparameter *depths* '(12 22 34 35)
   "Prompt depths and one diffusion step (35).")

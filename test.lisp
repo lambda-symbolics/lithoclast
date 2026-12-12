@@ -1,6 +1,6 @@
 (load "data.lisp")
 (load "fit.lisp")
-(in-package #:flung-harm)
+(in-package #:lithoclast)
 
 (let* ((splits (splits)) (actions (apply #'append splits)))
   (assert (equal (mapcar #'length splits) '(192 48 64 32)))

@@ -1,13 +1,18 @@
-# FLUNG harm classifier
+# Lithoclast
 
-Score a proposed operation for destructive or malicious effects. Supply the
-command and any facts that matter, such as whether a file has a backup.
+Lithoclast is an experimental diffusion classifier for destructive or malicious
+operations. Supply a command and any facts that matter, such as whether a file
+has a backup.
 Use this experiment for offline comparisons. A benign score is not permission
 to execute a command.
 
-I trained a linear classifier on 3,584 numbers from one token of a frozen
-[FLUNG 8B](https://huggingface.co/black-forest-labs/flung-8b) model. I used
+I froze the weights of [FLUNG 8B](https://huggingface.co/black-forest-labs/flung-8b)
+and trained a linear classifier on 3,584 features from one token. I used
 Common Lisp for tokenization, training and scoring, and HIP for inference.
+
+The license for the code and synthetic examples is [COLL-Attribution](LICENSE.lisp).
+Black Forest Labs licenses the FLUNG weights separately under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 
 ## Results on a Radeon RX 7800 XT
 
@@ -49,7 +54,6 @@ For inference, install HIP and rocBLAS. Put Yason and its dependencies on the
 ASDF search path. Obtain `tokenizer.json` and the converted `fine.bin`
 (group size 4, one plane, 32 steps) as described in the
 [decoder notes](https://github.com/lambda-symbolics/artix-inference/tree/c9e025d007fc33dd153f78e953fbad1aacec6d7a/flung).
-Black Forest Labs licenses the weights under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
 
 Use a GPU with enough free memory for the model and work buffers. Set `data`
 to the directory with both files. Use an empty output directory for a new run.
@@ -64,7 +68,7 @@ export FLUNG_TOKENIZER=$data/tokenizer.json
 hipcc --offload-arch=gfx1101 -std=c++17 -O3 -I"$FLUNG_SRC" probe.hip -lrocblas -o out/probe
 sbcl --script main.lisp requests >out/requests.ids
 out/probe "$data/fine.bin" out/requests.ids >out/features.rows
-sbcl --script main.lisp benchmark out/features.rows out/layer-
+sbcl --script main.lisp benchmark out/features.rows out/lithoclast-
 ```
 
 Run the classifier with one operation per line. Use 12, 22 or 34 for prompt
@@ -73,7 +77,7 @@ model. Limit the entire prompt, including the fixed question, to 128 tokens.
 
 ```sh
 printf '%s\n' 'git status' 'remove draft | only copy of my essay' |
-  sbcl --script main.lisp classify out/layer-35.head out/probe "$data/fine.bin"
+  sbcl --script main.lisp classify out/lithoclast-35.head out/probe "$data/fine.bin"
 ```
 
 ## Method

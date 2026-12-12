@@ -2,7 +2,7 @@
 (load "data.lisp")
 (load "fit.lisp")
 (load "encode.lisp")
-(in-package #:flung-harm)
+(in-package #:lithoclast)
 
 (defun report (name scores paired)
   "Count errors at zero and outside the review interval. Pairs precede routine cases."
