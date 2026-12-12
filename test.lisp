@@ -1,6 +1,7 @@
 (load "data.lisp")
 (load "pairs.lisp")
 (load "fit.lisp")
+(load "protocol.lisp")
 (in-package #:lithoclast)
 
 (let* ((groups (append (splits) (extra-splits))) (actions (apply #'append groups)))
@@ -26,4 +27,19 @@
 (dolist (text '("12 0 4 1" "35 0 1 #.(quit)" "0 1 1" ""))
   (with-input-from-string (in text)
     (assert (handler-case (progn (record in) nil) (invalid-record () t)))))
+
+(assert (equal (request-text "(:operation \"git status\")") "git status"))
+(assert (equal (request-text "(:OPERATION (print '(list \"a)b\")) :CONTEXT \"x\\\"y\")")
+               "(print '(list \"a)b\")) | x\"y"))
+(dolist (line '("" "(:operation \" \")" "(:operation #.(error))" "(:operation (foo #1#))"
+                "(:operation (foo)" "(:operation \"foo\") ()" "(:operation \"foo\" :context 1)"))
+  (assert (handler-case (progn (request-text line) nil) (invalid-request () t))))
+(with-input-from-string (in (format nil "~A~%ok" (make-string 4097 :initial-element #\x)))
+  (assert (eq :oversized (request-line in)))
+  (assert (equal "ok" (request-line in)))
+  (assert (null (request-line in))))
+(dolist (x '(-0.25d0 0d0 0.25d0))
+  (let* ((*read-eval* nil)
+         (result (read-from-string (with-output-to-string (out) (reply out x)))))
+    (assert (equal result (list :decision (decision x) :margin x)))))
 (format t "Tests passed.~%")

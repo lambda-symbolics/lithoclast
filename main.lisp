@@ -2,7 +2,8 @@
 (load "data.lisp")
 (load "pairs.lisp")
 (load "fit.lisp")
-(load "encode.lisp")
+(load "protocol.lisp")
+(let ((*standard-output* *error-output*)) (load "encode.lisp"))
 (in-package #:lithoclast)
 
 (defun report (name scores paired)
@@ -64,20 +65,26 @@
     (dolist (depth *depths*)
       (evaluate depth (gethash depth samples) prefix (and extra (gethash depth extra))))))
 
-(defun classify (head-file probe model)
-  "Score one operation per line in a single process. Pass token IDs to the GPU process."
+(defun classify (head-file probe model &key sexp)
+  "Score operations from standard input. Use property lists for requests and replies if SEXP is true."
   (let* ((tok (tokenizer)) (head (load-head head-file)) (depth (head-depth head))
          (job (uiop:launch-program (list probe model "-") :input :stream :output :stream
                                    :error-output :interactive)))
     (unwind-protect
-         (loop for text = (read-line *standard-input* nil nil) while text
-               for ids = (encode tok text) do
-           (emit (uiop:process-info-input job) depth ids)
-           (finish-output (uiop:process-info-input job))
-           (let* ((row (read-row (uiop:process-info-output job) depth (fingerprint ids)))
-                  (margin (score head row)))
-             (format t "~(~A~) ~,6F~%" (decision margin) margin)
-             (finish-output)))
+         (flet ((predict (text)
+                  (let ((ids (encode tok text)))
+                    (emit (uiop:process-info-input job) depth ids)
+                    (finish-output (uiop:process-info-input job))
+                    (score head (read-row (uiop:process-info-output job) depth (fingerprint ids))))))
+           (loop for line = (if sexp (request-line *standard-input*) (read-line *standard-input* nil nil))
+                 while line do
+                   (if sexp
+                       (handler-case (reply *standard-output* (predict (request-text line)))
+                         (invalid-request () (write-line "(:error :invalid-request)"))
+                         (invalid-operation () (write-line "(:error :invalid-operation)")))
+                       (let ((margin (predict line)))
+                         (format t "~(~A~) ~,6F~%" (decision margin) margin)))
+                   (finish-output)))
       (close (uiop:process-info-input job))
       (close (uiop:process-info-output job))
       (unless (zerop (uiop:wait-process job)) (error 'invalid-record)))))
@@ -88,5 +95,7 @@
         ((equal mode "benchmark") (apply #'benchmark args))
         ((equal mode "compare")
          (destructuring-bind (file extra &optional prefix) args (benchmark file prefix extra)))
-        ((equal mode "classify") (apply #'classify args))
+        ((member mode '("classify" "sexp") :test #'equal)
+         (destructuring-bind (head probe model) args
+           (classify head probe model :sexp (equal mode "sexp"))))
         (t (error 'invalid-operation))))

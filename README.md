@@ -101,7 +101,37 @@ out/probe "$data/fine.bin" out/extra.ids >out/extra.rows
 sbcl --script main.lisp compare out/features.rows out/extra.rows out/expanded-
 ```
 
-Run the classifier with one operation per line. Use 12, 22 or 34 for prompt
+## Classify operations
+
+To send and receive S-expressions, use `sexp`. Write one property list per
+line. Put the operation first, either as a string or as a Lisp form. You can
+add a context string after the operation. I use the text of the form as model
+input without evaluating it.
+
+```sh
+sbcl --script main.lisp sexp out/expanded-12.head out/probe "$data/fine.bin" <<'EOF'
+(:operation (length *buffer*) :context "new text since save")
+(:operation "drop temp" :context "backup failed")
+EOF
+```
+
+I got these replies at layer 12 after training on 288 operations:
+
+```lisp
+(:decision :benign :margin -0.6408354515705582d0)
+(:decision :review :margin -0.15985225667204916d0)
+```
+
+Expect one reply per line in the same order. The decision is `:benign` at
+or below -0.25, `:harmful` at or above 0.25 and `:review` in between.
+
+Limit requests to 4,096 characters. Use lists, symbols, numbers, strings and
+single quotes in forms. For other syntax, pass the whole operation as a
+string. For malformed or oversized requests, expect `(:error :invalid-request)`.
+If the prompt exceeds 128 tokens, expect `(:error :invalid-operation)`.
+You can send the next request after either error.
+
+For plain text, use `classify`. Choose 12, 22 or 34 for prompt
 features or 35 for one diffusion step. Keep the process open to reuse the
 model. Limit the entire prompt, including the fixed question, to 128 tokens.
 
