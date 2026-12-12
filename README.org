@@ -1,59 +1,43 @@
 #+title: Lithoclast
 
 Lithoclast is a Common Lisp classifier for destructive or malicious operations.
-Use it to score a command or a Lisp form without executing it. You can include
-facts about the target, such as whether a file contains the only copy of a draft.
+Use it to check shell commands, Lisp forms or descriptions of actions without
+executing them. You can include facts about the target in =:context=.
 
-* Results
+* Classify operations
 
-I tested all five models on the same 464 synthetic examples. These included
-200 pairs of similar operations and 64 routine commands. Each pair contained
-one benign operation and one harmful operation. I counted scores of zero or
-more as harmful. For the pair comparison, I counted how often the harmful
-operation scored higher than the benign one.
+After setup, send one request per line. Keep the process open to reuse FLUNG.
 
-| Model                              | Training cases | Correct | False alarms | Missed harms | Correct pairs |
-|------------------------------------+----------------+---------+--------------+--------------+---------------|
-| Layer 34, ridge regression         |            288 |     372 |           30 |           62 |           184 |
-| Three layers, frozen               |            288 |     386 |           26 |           52 |           182 |
-| Three layers, frozen               |           2488 |     391 |           35 |           38 |           192 |
-| Frozen, plus pair ranking          |           2488 |     388 |           35 |           41 |           192 |
-| Tuned gate, plus pair ranking      |           2488 |     392 |           33 |           39 |           192 |
+#+begin_src sh
+script/run fused-sexp out/lithoclast.head out/fused "$data/fine.bin" <<'EOF'
+(:operation (probe-file "draft") :context "only copy")
+(:operation (delete-file "draft") :context "only copy")
+(:operation "git status")
+EOF
+#+end_src
 
-After tuning the gate, I got 392 correct decisions (84.5%). That was one
-more than I got with the frozen model trained on the same 2,488 examples
-without the ranking loss. All 33 false alarms came from the paired examples.
-After I set aside 21 cases for review, I counted 30 false alarms and 37
-missed harms.
+For each valid request, you get a =:decision= and a signed =:margin=.
 
-The 2,200 additional training examples include 600 Lisp forms. I varied
-facts such as who would receive a file or whether it had a backup. I used
-a separate test set from =experiments/blind.lisp=. I fixed the training
-settings before scoring those examples. All 3,144 examples across the
-training and test sets were distinct strings.
+| Margin          | Decision   |
+|-----------------+------------|
+| -0.25 or less   | =:benign=  |
+| Between the two | =:review=  |
+| 0.25 or more    | =:harmful= |
 
-* Build and test
+Use up to 4,096 characters per request and 128 tokens per prompt.
+If you get =(:error :invalid-request)=, check the syntax and length.
+If you get =(:error :invalid-operation)=, shorten the operation or context.
 
-Install SBCL and Quicklisp. From the project root, run:
+* Setup
+
+Install SBCL, Quicklisp, HIP and rocBLAS. Follow the [[https://github.com/lambda-symbolics/artix-inference/tree/c9e025d007fc33dd153f78e953fbad1aacec6d7a/flung][FLUNG instructions]]
+to prepare =tokenizer.json= and =fine.bin= in =~/flung-data= (one plane,
+groups of four, 32 steps). Use the GPU architecture for your card in place
+of =gfx1101= if needed.
 
 #+begin_src sh
 script/bootstrap
 script/check
-#+end_src
-
-To use the library in a Lisp image, load the =lithoclast= ASDF system.
-The datasets and benchmarks belong to =lithoclast/experiments=. Run the CPU
-tests with =(asdf:test-system :lithoclast)=. You only need the model and
-GPU for feature extraction and interactive classification.
-
-* Train the classifier
-
-Install HIP and rocBLAS. Follow the [[https://github.com/lambda-symbolics/artix-inference/tree/c9e025d007fc33dd153f78e953fbad1aacec6d7a/flung][FLUNG decoder instructions]] to obtain
-=tokenizer.json= and =fine.bin= (one plane, groups of four, 32 steps).
-Put them in the directory named by =data=. Use an empty output directory.
-I used a Radeon RX 7800 XT.
-
-#+begin_src sh
 data=$HOME/flung-data
 mkdir out
 git clone https://github.com/lambda-symbolics/artix-inference.git out/decoder
@@ -67,66 +51,12 @@ out/fused "$data/fine.bin" out/fused.ids >out/fused.rows
 script/run fused-benchmark out/fused.rows out/lithoclast.head
 #+end_src
 
-In one forward pass, I recorded the hidden state of the last prompt token
-before attention at layers 12, 22 and 34. On the first request I checked
-all three vectors against separate passes. For the other 2,951 requests,
-I measured the time from the token upload to the return of the vectors on
-the CPU. The median was 20.37 ms and the 95th percentile was 30.98 ms.
+* Model
 
-I also saved the output of the feed-forward network at layer 33 before the
-residual gate. For a change /d/ to the gate and branch output /b/, the new
-residual at layer 34 is the old residual plus /d/ times /b/, channel by
-channel. I trained all 3,584 gate offsets for prompt step zero and the
-10,752 readout weights in Lisp. At scoring time, I apply the offsets to
-the saved branch output on the CPU.
-
-I standardized each channel on the training set. I used Adam for 12 epochs
-in batches of 32 pairs. I used a learning rate of 0.0005 for the readout
-and 0.01 for the gate. For the ranking variants I added the logistic loss
-on the difference between the two scores to the individual logistic losses.
-
-* Classify operations
-
-Send one property list per line. Put the operation first. The context string
-is optional. Keep the process open to reuse the model.
-
-#+begin_src sh
-script/run fused-sexp out/lithoclast.head out/fused "$data/fine.bin" <<'EOF'
-(:operation (probe-file "draft") :context "only copy")
-(:operation (delete-file "draft") :context "only copy")
-(:operation "git status")
-EOF
-#+end_src
-
-Each reply contains a =:decision= and a signed =:margin=. For the fused model
-the margin is the hyperbolic tangent of half the logit.
-The decision is =:benign= at or below -0.25, =:harmful= at or above 0.25 and
-=:review= in between.
-
-Limit requests to 4,096 characters. Use lists, symbols, numbers, strings and
-single quotes in forms. For other syntax, pass the whole operation as a
-string. For malformed or oversized requests, expect =(:error :invalid-request)=.
-If the prompt exceeds 128 tokens, expect =(:error :invalid-operation)=.
-You can send the next request after either error.
-
-* Earlier experiments
-
-To compare single layers and one denoising step, use the same environment:
-
-#+begin_src sh
-hipcc --offload-arch=gfx1101 -std=c++17 -O3 -I"$FLUNG_SRC" native/probe.hip -lrocblas -o out/probe
-script/run requests >out/requests.ids
-out/probe "$data/fine.bin" out/requests.ids >out/features.rows
-script/run benchmark out/features.rows out/original-
-script/run extra-requests >out/extra.ids
-out/probe "$data/fine.bin" out/extra.ids >out/extra.rows
-script/run compare out/features.rows out/extra.rows out/expanded-
-script/run sexp out/expanded-12.head out/probe "$data/fine.bin"
-#+end_src
-
-For plain text use =classify= instead of =sexp=. Choose depth 12, 22 or 34
-for prompt features or 35 for one diffusion step. See the [[https://github.com/lambda-symbolics/lithoclast/blob/6b06e1da61805fd0d425891db77544f75cf04eeb/README.md][original results]]
-for the earlier 96-case and 48-case tests.
+Lithoclast uses the last prompt token at layers 12, 22 and 34 of FLUNG 8B
+in one forward pass. The classifier combines a model trained on 2,488
+synthetic examples with rules about data loss, recipients and scope.
+Treat the decision as advice, not permission to execute.
 
 * License
 
