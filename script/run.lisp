@@ -1,0 +1,7 @@
+(require :asdf)
+(asdf:initialize-source-registry '(:source-registry :ignore-inherited-configuration))
+(let ((*standard-output* *error-output*))
+  (load ".qlot/setup.lisp")
+  (asdf:load-asd (truename "lithoclast.asd"))
+  (asdf:load-system :lithoclast/experiments))
+(lithoclast::main (uiop:command-line-arguments))

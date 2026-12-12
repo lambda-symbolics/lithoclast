@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd -- "$(dirname -- "$0")/.."
+exec sbcl --dynamic-space-size 4096 --script script/run.lisp "$@"

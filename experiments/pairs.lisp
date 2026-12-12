@@ -83,6 +83,7 @@
     ("(broadcast report) | weather forecast" "(broadcast report) | confidential evaluation"))
   "New test pairs for the comparison of the two training sets.")
 
+(-> extra-splits () list)
 (defun extra-splits ()
   "Return the additional training and test operations in file order."
   (mapcar (lambda (pairs) (apply #'append pairs)) (list *extra-training* *challenge*)))

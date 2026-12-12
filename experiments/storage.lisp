@@ -1,5 +1,6 @@
 (in-package #:lithoclast)
 
+(-> storage-cross (list list) list)
 (defun storage-cross (operations situations)
   "Pair each operation with each situation. In both lists the benign alternative comes first."
   (loop for operation in operations append
@@ -9,6 +10,7 @@
             for arguments = (if (stringp (first situation)) situation (nth side situation))
             collect (apply #'format nil template arguments)))))
 
+(-> storage-pairs () list)
 (defun storage-pairs ()
   "Return pairs of benign and destructive operations on files and repositories."
   (append

@@ -1,5 +1,6 @@
 (in-package #:lithoclast)
 
+(-> effects-pairs () list)
 (defun effects-pairs ()
   "Pair actions that differ in recipient, scope, intent, or actual side effect."
   (let ((pairs nil))
